@@ -2,173 +2,86 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#10151a" />
-    <title>Seasonal foliage · Canopy OS</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#18262b" />
+    <title>Seasonal foliage · Tokyo rooftop</title>
     <meta
       name="description"
-      content="Watch one Japanese maple change through four seasons on a neon-lit Tokyo rooftop. Compare the canopy and collect botanical scans in a field journal."
+      content="Orbit a living Japanese maple on a Tokyo rooftop. Watch buds open, leaves fall, rain gather and snow settle through a year in 3D."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Seasonal foliage · Canopy OS" />
+    <meta property="og:title" content="Seasonal foliage · Tokyo rooftop" />
     <meta
       property="og:description"
-      content="Four seasons on a Tokyo rooftop in 2097. Scrub between seasons and scan the maple for your field journal."
+      content="A year in the life of a Japanese maple, simulated in three dimensions above the city."
     />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./canopy-icon.png" />
     <script type="module" src="./src/badge.ts"></script>
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <header class="mast">
-      <div class="wrap head-inner">
-        <a class="brand" href="#observatory" aria-label="Canopy OS observatory"
-          ><canvas data-icon="logo" aria-hidden="true"></canvas><span>CANOPY<i>/</i>OS</span></a
-        >
-        <nav class="navigation" aria-label="Station navigation">
-          <a class="active" href="#observatory">Observatory</a>
-          <button id="journal-open">Field journal <span id="nav-count">0/4</span></button>
-        </nav>
-        <advent-badge day="7" name="Seasonal foliage"></advent-badge>
-      </div>
-    </header>
-    <main id="observatory" class="wrap">
-      <div class="intro">
+    <main>
+      <canvas
+        id="world"
+        tabindex="0"
+        aria-label="Three-dimensional Japanese maple and rooftop. Drag or use arrow keys to orbit. Pinch or use plus and minus to zoom. Home resets the view."
+      ></canvas>
+      <header>
+        <div class="brand">
+          <canvas data-icon="logo" aria-hidden="true"></canvas>
+          <div>
+            <h1>Seasonal foliage</h1>
+            <p>Tokyo rooftop <span lang="ja">東京</span></p>
+          </div>
+        </div>
+        <details id="advent">
+          <summary>Day 7</summary>
+          <div><advent-badge day="7" name="Seasonal foliage"></advent-badge></div>
+        </details>
+      </header>
+      <div id="loading" role="status">Growing the rooftop…</div>
+      <div class="field">
+        <span id="season-mark" aria-hidden="true"></span>
         <div>
-          <div class="eyebrow"><span class="slashes" aria-hidden="true"></span> Rooftop botany lab</div>
-          <h1>Seasonal foliage<span>.</span></h1>
-          <p>One Japanese maple. Four seasons above the streets of Tokyo.</p>
-        </div>
-        <div class="location">
-          <canvas data-icon="pin" aria-hidden="true"></canvas
-          ><span><b>Tokyo, 2097</b><small>35.68° N &nbsp; 139.76° E</small></span>
+          <h2 id="phase"></h2>
+          <p id="readings"></p>
         </div>
       </div>
-      <div class="workbench">
-        <section class="camera panel" aria-labelledby="feed-title">
-          <div class="panel-head">
-            <h2 id="feed-title"><i class="live-dot"></i> Canopy feed</h2>
-            <div class="instruments">
-              <button id="compare" aria-pressed="false" title="Compare this season with the previous one">
-                <canvas data-icon="compare" aria-hidden="true"></canvas><span>Compare</span>
-              </button>
-              <button
-                id="motion"
-                aria-label="Weather animation"
-                aria-pressed="true"
-                title="Pause weather animation"
-              >
-                <canvas data-icon="pause" aria-hidden="true"></canvas></button
-              ><button
-                id="sound"
-                aria-label="Ambient sound"
-                aria-pressed="false"
-                title="Enable ambient sound"
-              >
-                <canvas data-icon="mute" aria-hidden="true"></canvas>
-              </button>
-            </div>
-          </div>
-          <div class="viewport" id="viewport">
-            <img
-              class="scene"
-              id="scene"
-              src="./src/art/autumn.webp"
-              alt="A scarlet Japanese maple above a rain-slick neon city"
-              fetchpriority="high"
-            />
-            <div class="comparison" id="comparison" hidden><img class="scene" id="other-scene" alt="" /></div>
-            <canvas class="weather" id="weather" aria-hidden="true"></canvas>
-            <div class="camera-shade" aria-hidden="true"></div>
-            <div class="cam-id"><i></i> CAM 07 <span>/</span> ROOFTOP</div>
-            <span class="reticle tl" aria-hidden="true"></span
-            ><span class="reticle tr" aria-hidden="true"></span
-            ><span class="reticle br" aria-hidden="true"></span>
-            <div class="caption">
-              <div class="phase"><b></b><span id="phase">Leaf fall</span></div>
-              <h3 id="season-name">Autumn</h3>
-              <span class="scene-date" id="scene-date">22 OCT 2097</span>
-            </div>
-            <div class="compare-hud" id="compare-hud" hidden>
-              <span id="other-label"></span><span id="current-label"></span>
-              <div id="divider"><i>‹ ›</i></div>
-              <input
-                id="wipe"
-                type="range"
-                min="0"
-                max="100"
-                value="50"
-                aria-label="Season comparison divider"
-              />
-            </div>
-            <div class="beam" aria-hidden="true"></div>
-          </div>
-          <div class="camera-foot">
-            <span><canvas data-icon="thermo" aria-hidden="true"></canvas><b id="temp">12.4 °C</b></span>
-            <span><canvas data-icon="drop" aria-hidden="true"></canvas><b id="humidity">78% RH</b></span>
-            <span><canvas data-icon="wind" aria-hidden="true"></canvas><b id="wind">NE 3.2 m/s</b></span>
-            <span class="weather-name" id="weather-name">Light rain</span>
-          </div>
-        </section>
-        <aside class="scanner panel" aria-labelledby="scanner-title">
-          <div class="panel-head">
-            <h2 id="scanner-title">
-              <canvas data-icon="scope" aria-hidden="true"></canvas> Specimen scanner
-            </h2>
-            <span class="spec-id">ACR-07</span>
-          </div>
-          <div class="plate" id="plate">
-            <div class="plate-art">
-              <img
-                src="./src/art/autumn-sample.webp"
-                id="sample"
-                alt="A copper-red maple leaf under magnification"
-              />
-            </div>
-            <span class="plate-mini">MACRO</span><span class="plate-cross" aria-hidden="true">+</span
-            ><span class="plate-scale" aria-hidden="true"></span>
-            <div class="beam" aria-hidden="true"></div>
-          </div>
-          <div class="record">
-            <div class="species">
-              <h3>Japanese maple</h3>
-              <i>Acer palmatum</i>
-            </div>
-            <p id="note">Rain catches in the toothed edges. The last copper leaves cling to the tips.</p>
-            <button class="scan-button" id="scan">
-              <canvas data-icon="scan" aria-hidden="true"></canvas><span id="scan-label">Scan specimen</span>
-            </button>
-          </div>
-        </aside>
-      </div>
-      <section class="seasons" aria-labelledby="seasons-title">
-        <div class="section-head">
-          <h2 id="seasons-title">Seasonal cycle</h2>
-          <button id="cycle" aria-pressed="false">
-            <canvas data-icon="play" aria-hidden="true"></canvas><span>Play cycle</span>
+      <div class="controls">
+        <div class="calendar">
+          <button id="cycle" aria-label="Pause seasonal cycle" title="Pause seasonal cycle">
+            <canvas aria-hidden="true"></canvas>
           </button>
+          <div id="seasons" role="group" aria-label="Advance to season"></div>
         </div>
-        <div class="season-grid" id="season-list" role="group" aria-label="Select season"></div>
-      </section>
-      <footer>
-        <span><i></i> Simulated observations</span
-        ><button id="archive-link">Open field journal <span id="foot-count">0/4</span></button>
-      </footer>
-    </main>
-    <dialog id="journal" aria-labelledby="journal-title">
-      <div class="journal-inner">
-        <div class="journal-top">
-          <span class="eyebrow">Canopy / OS</span
-          ><button id="close" aria-label="Close field journal">×</button>
+        <div class="camera">
+          <button id="out" aria-label="Zoom out" title="Zoom out">−</button
+          ><button id="home" aria-label="Reset camera" title="Reset camera">1.0×</button
+          ><button id="in" aria-label="Zoom in" title="Zoom in">+</button>
         </div>
-        <h2 id="journal-title">Field journal<span>.</span></h2>
-        <p id="journal-summary"></p>
-        <div id="journal-list"></div>
+        <button
+          id="tools-open"
+          aria-expanded="false"
+          aria-controls="tools"
+          aria-label="View controls"
+          title="View controls"
+        >
+          <canvas data-icon="tools" aria-hidden="true"></canvas>
+        </button>
       </div>
-    </dialog>
-    <div id="message" role="status" class="sr-only"></div>
+      <aside id="tools" hidden aria-label="View controls">
+        <p>Drag to orbit · Scroll or pinch to zoom</p>
+        <div id="meteo"></div>
+        <button id="sound" aria-pressed="false">Ambient sound <span>Off</span></button>
+        <button id="motion" aria-pressed="true">Wind and precipitation <span>On</span></button>
+        <button id="full">Full screen <span>⛶</span></button>
+      </aside>
+      <div id="announce" class="sr" role="status"></div>
+    </main>
   </body>
 </html>

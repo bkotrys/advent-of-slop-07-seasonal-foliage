@@ -1,136 +1,126 @@
-import type { SeasonId } from './seasons';
+import * as T from 'three';
+import { seeded } from './tree';
 
-type Particle = { x: number; y: number; phase: number; depth: number };
-// A small, serrated palmate silhouette reads as a leaf as it rolls edge-on.
-const leaf = new Path2D(
-  'M0 4L-1 1L-5 1L-3 -.2L-6 -2L-3 -2L-4.3 -5L-1.5 -3L0 -8L1.4 -3L4.7 -5L3.1 -2L6 -2.7L3.7 0L5.2 .7L1 .9Z M0 1L1 5L.5 5Z',
-);
-export function atmosphere(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext('2d');
-  let season: SeasonId = 'autumn',
-    width = 1,
-    height = 1,
-    clock = 0,
-    prev = 0,
-    frame = 0,
-    visible = true,
-    enabled = true;
-  let particles: Particle[] = [];
-  function reset() {
-    const rect = canvas.getBoundingClientRect();
-    width = Math.max(1, rect.width);
-    height = Math.max(1, rect.height);
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.round(Math.min(88, Math.max(25, width / 13)));
-    particles = Array.from({ length: count }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      phase: Math.random() * Math.PI * 2,
-      depth: 0.24 + Math.random() * 0.76,
-    }));
-  }
-  function draw(now: number) {
-    if (!ctx) return;
-    if (prev && now - prev < 32) {
-      frame = requestAnimationFrame(draw);
-      return;
-    }
-    const delta = prev ? Math.min(0.12, (now - prev) / 1000) : 0;
-    prev = now;
-    clock += delta;
-    ctx.clearRect(0, 0, width, height);
-    for (const [i, p] of particles.entries()) {
-      const drift = Math.sin(clock * 0.7 + p.phase);
-      const d = p.depth;
-      if (season === 'autumn' && i % 5 !== 0) {
-        p.y += delta * (0.36 + 0.7 * d);
-        p.x -= delta * 0.032 * d;
-        const x = p.x * width,
-          y = p.y * height;
-        ctx.strokeStyle = 'rgba(171,215,241,' + (0.06 + d * 0.13) + ')';
-        ctx.lineWidth = 0.5 + d * 0.4;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x - 1.8 * d, y + 10 * d);
-        ctx.stroke();
-      } else if (season === 'autumn') {
-        p.y += delta * (0.045 + 0.08 * d);
-        p.x -= delta * (0.023 + 0.012 * drift);
-        ctx.save();
-        ctx.translate(p.x * width + drift * 13, p.y * height);
-        ctx.rotate(p.phase + clock * 0.9 + d);
-        ctx.scale(d * (0.45 + Math.abs(Math.sin(clock * 1.3 + p.phase)) * 0.65), d);
-        ctx.globalAlpha = 0.83;
-        ctx.fillStyle = i % 2 ? '#f57635' : '#db4a25';
-        ctx.fill(leaf);
-        ctx.restore();
-      } else if (season === 'winter') {
-        p.y += delta * (0.04 + 0.1 * d);
-        p.x -= delta * 0.017 * d;
-        ctx.fillStyle = 'rgba(225,247,255,' + (0.22 + d * 0.6) + ')';
-        ctx.beginPath();
-        ctx.arc(p.x * width + drift * 12, p.y * height, 0.55 + d * 1.4, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        if (i % 2) continue;
-        p.y -= delta * (0.009 + 0.018 * d);
-        p.x += delta * 0.006;
-        const x = p.x * width + drift * 17,
-          y = p.y * height + Math.cos(clock * 0.45 + p.phase) * 8;
-        const glow = Math.max(0, Math.sin(clock * (season === 'summer' ? 1.5 : 0.65) + p.phase));
-        if (season === 'summer') {
-          const halo = ctx.createRadialGradient(x, y, 0, x, y, 3.5 + d * 3);
-          halo.addColorStop(0, 'rgba(233,255,140,' + glow * 0.82 + ')');
-          halo.addColorStop(0.35, 'rgba(210,245,123,' + glow * 0.38 + ')');
-          halo.addColorStop(1, 'rgba(190,239,112,0)');
-          ctx.fillStyle = halo;
-          ctx.fillRect(x - 7, y - 7, 14, 14);
-        } else {
-          ctx.fillStyle = 'rgba(255,227,178,' + (0.12 + glow * 0.5) + ')';
-          ctx.beginPath();
-          ctx.arc(x, y, 0.4 + d, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      if (p.y > 1.06) {
-        p.y = -0.04;
-        p.x = Math.random();
-      } else if (p.y < -0.06) {
-        p.y = 1.02;
-        p.x = Math.random();
-      }
-      if (p.x < -0.05) p.x = 1.04;
-      else if (p.x > 1.05) p.x = -0.04;
-    }
-    frame = requestAnimationFrame(draw);
-  }
-  function sync() {
-    cancelAnimationFrame(frame);
-    prev = 0;
-    if (ctx && enabled && visible && !document.hidden) frame = requestAnimationFrame(draw);
-    else ctx?.clearRect(0, 0, width, height);
-  }
-  new ResizeObserver(reset).observe(canvas);
-  new IntersectionObserver(([entry]) => {
-    visible = Boolean(entry?.isIntersecting);
-    sync();
-  }).observe(canvas);
-  document.addEventListener('visibilitychange', sync);
-  reset();
-  sync();
-  return {
-    setSeason(id: SeasonId) {
-      season = id;
-      clock = 0;
-      reset();
-      sync();
-    },
-    setEnabled(value: boolean) {
-      enabled = value;
-      sync();
-    },
+const noise = `
+float roofHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float roofNoise(vec2 p){
+  vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(roofHash(i),roofHash(i+vec2(1,0)),f.x),mix(roofHash(i+vec2(0,1)),roofHash(i+1.),f.x),f.y);
+}`;
+
+// Snow builds up only on upward-facing surfaces. Scale and orientation are in world space.
+export function collectSnow(material: T.MeshStandardMaterial, snow: { value: number }) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.snowCover = snow;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform float snowCover;\nvarying vec3 snowPoint; varying float upward;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nsnowPoint=(modelMatrix*vec4(position,1.)).xyz; upward=normalize(mat3(modelMatrix)*normal).y; transformed+=normal*(.030*snowCover*snowCover*smoothstep(.1,.95,upward));',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform float snowCover; varying vec3 snowPoint; varying float upward;\n' + noise,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec2 p=snowPoint.xz+snowPoint.y*.46;
+        float uneven=.52*roofNoise(p*3.)+.28*roofNoise(p*17.)+.20*roofNoise(p*55.);
+        float settledSnow=smoothstep(.64,.88,snowCover*.87+upward*.37-uneven*.54);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.68,.80)*(.86+.14*uneven),settledSnow);`,
+      );
   };
+  material.customProgramCacheKey = () => 'snow accumulation';
+}
+
+export function weather(scene: T.Scene) {
+  const rng = seeded(4617);
+  const uniforms = {
+    clock: { value: 0 },
+    rain: { value: 0 },
+    snow: { value: 0 },
+    wind: { value: 0 },
+    pixels: { value: 900 },
+    summer: { value: 0 },
+  };
+  const shared = `uniform float clock,rain,snow,wind,pixels,summer;
+  attribute float id; varying float opacity;
+  vec3 downpour(vec3 p,float speed,float drift){
+    float h=mod(p.y-clock*speed,6.8); float travel=6.8-h;
+    return vec3(mod(p.x+travel*drift+7.,14.)-7.,h-.05,p.z+travel*drift*.35);
+  }`;
+  function particles(type: 'rain' | 'snow' | 'flies', count: number) {
+    const pos: number[] = [],
+      ids: number[] = [],
+      tails: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const x = (rng() - 0.5) * (type === 'flies' ? 7.5 : 14),
+        y = rng() * 6.8,
+        z = (rng() - 0.5) * (type === 'flies' ? 6 : 12),
+        id = rng();
+      for (let j = 0; j < (type === 'rain' ? 2 : 1); j++) {
+        pos.push(x, y, z);
+        ids.push(id);
+        tails.push(j);
+      }
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geometry.setAttribute('id', new T.Float32BufferAttribute(ids, 1));
+    geometry.setAttribute('tail', new T.Float32BufferAttribute(tails, 1));
+    const motion =
+      type === 'rain'
+        ? `
+      vec3 p=downpour(position,4.8+id*2.,wind*.045); p+=vec3(-wind*.007,.12,-wind*.004)*tail;
+      opacity=.32*smoothstep(id,id+.11,rain);
+    `
+        : type === 'snow'
+          ? `
+      vec3 p=downpour(position,.36+id*.42,wind*.13);
+      p.x+=sin(clock*.9+position.y*2.+id*7.)*.19;p.z+=cos(clock*.6+id*14.)*.23;
+      opacity=.79*smoothstep(id,id+.10,snow);
+    `
+          : `
+      vec3 p=position;p.y=.45+position.y*.49+.18*sin(clock*.44+id*9.);
+      p.x+=.26*sin(clock*.56+id*12.);p.z+=.24*cos(clock*.37+id*22.);
+      opacity=summer*.84*smoothstep(.33,.77,sin(clock*1.2+id*55.));
+    `;
+    const material = new T.ShaderMaterial({
+      uniforms,
+      depthTest: true,
+      depthWrite: false,
+      transparent: true,
+      vertexShader:
+        shared +
+        `attribute float tail;void main(){` +
+        motion +
+        `
+        vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp(pixels*(.010+.006*id)/max(.5,-mv.z),1.,6.);
+        if(opacity<.004)gl_Position=vec4(2.,2.,2.,1.);}
+      `,
+      fragmentShader:
+        `varying float opacity;void main(){` +
+        (type === 'rain'
+          ? 'gl_FragColor=vec4(.60,.79,.90,opacity);'
+          : `float r=length(gl_PointCoord-.5)*2.; if(r>1.)discard;
+        gl_FragColor=vec4(` +
+            (type === 'snow' ? 'vec3(.86,.93,.98)' : 'vec3(.83,1.,.40)') +
+            `,opacity*(1.-smoothstep(.32,1.,r)));`) +
+        '}',
+    });
+    const mesh = type === 'rain' ? new T.LineSegments(geometry, material) : new T.Points(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    scene.add(mesh);
+  }
+  particles('rain', 700);
+  particles('snow', 1400);
+  particles('flies', 38);
+  return uniforms;
 }

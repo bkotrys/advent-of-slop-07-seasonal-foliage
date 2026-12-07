@@ -70,26 +70,6 @@ export class Ambience {
     this.voices.forEach((v, i) => v.frequency.setTargetAtTime(tuning[season][i]!, c.currentTime, 0.55));
     this.air?.frequency.setTargetAtTime(tuning[season][2], c.currentTime, 0.6);
   }
-  ping(done: boolean) {
-    const c = this.context;
-    if (!c || !this.active || !this.volume) return;
-    const v = c.createOscillator(),
-      g = c.createGain(),
-      t = c.currentTime;
-    v.frequency.setValueAtTime(done ? 660 : 392, t);
-    v.frequency.exponentialRampToValueAtTime(done ? 880 : 550, t + 0.15);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.18, t + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
-    v.connect(g);
-    g.connect(this.volume);
-    v.start();
-    v.stop(t + 0.27);
-    v.onended = () => {
-      v.disconnect();
-      g.disconnect();
-    };
-  }
   visibility() {
     if (document.hidden) void this.context?.suspend();
     else if (this.active) void this.context?.resume();
