@@ -74,8 +74,6 @@ toggle.onclick = () => openTools(!!tools.hidden);
 document.addEventListener('click', (e) => {
   const path = e.composedPath();
   if (!path.includes(tools) && !path.includes(toggle)) openTools(false);
-  const advent = el<HTMLDetailsElement>('advent');
-  if (!path.includes(advent)) advent.open = false;
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -83,7 +81,6 @@ document.addEventListener('keydown', (e) => {
       openTools(false);
       toggle.focus();
     }
-    el<HTMLDetailsElement>('advent').open = false;
   }
 });
 el('motion').onclick = () => {

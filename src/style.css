@@ -99,8 +99,7 @@ header {
   width: max-content;
   max-width: 85vw;
 }
-button,
-summary {
+button {
   cursor: pointer;
   touch-action: manipulation;
   color: inherit;
@@ -113,12 +112,10 @@ button {
   background: transparent;
   line-height: 1;
 }
-button:hover,
-summary:hover {
+button:hover {
   background: #c2e2e51a;
 }
 button:focus-visible,
-summary:focus-visible,
 canvas:focus-visible {
   outline: 2px solid #d7f5bd;
   outline-offset: 2px;
@@ -127,44 +124,19 @@ canvas:focus-visible {
 [hidden] {
   display: none !important;
 }
-details {
+advent-badge {
   pointer-events: auto;
-  position: relative;
+  padding: 5px 10px;
 }
-summary,
 .calendar,
 .camera,
 #tools-open,
 aside,
-details > div {
+advent-badge {
   background: #101d25e8;
   border: 1px solid #d2e1e743;
   box-shadow: 0 3px 12px #08172426;
   border-radius: 5px;
-}
-summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  position: relative;
-  list-style: none;
-  padding: 9px 13px;
-  font: 500 10px/1.1 var(--mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-summary::-webkit-details-marker {
-  display: none;
-}
-summary:after {
-  content: '⌄';
-  color: #aabfc5;
-}
-details > div {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  padding: 12px;
 }
 .field {
   left: var(--edge);
@@ -356,13 +328,13 @@ aside button span {
     min-width: 34px;
     width: 34px;
   }
-  #advent summary {
-    padding: 10px;
-  }
   .controls {
     left: max(10px, var(--edge));
     right: max(10px, var(--edge));
   }
+}
+@media (max-width: 450px) {
+  header { flex-direction: column; gap: 10px; }
 }
 @media (max-width: 360px) {
   :root {
