@@ -21,8 +21,9 @@ vec3 branchPoint(vec3 at,vec3 shoot,float fraction,float year,float t){
 const leafHeader =
   common +
   `
-attribute float bladeSize;
+attribute vec2 bladeTraits;
 varying vec3 leafPigment;
+varying vec2 leafTissue;
 vec3 drift(float t,float shade,float heading){
   float advance=(.11+.09*shade)*t;
   return vec3(advance+.115*(sin(t*(2.+shade)+heading)-sin(heading)),0.,advance*.43+sin(t*1.6)*.1);
@@ -58,12 +59,16 @@ void leafPose(vec3 local, out vec3 point, out vec3 norm){
   vec3 forward=normalize(vec3(cos(angle),lift,sin(angle)));
   vec3 right=vec3(-sin(angle),0.,cos(angle));
   vec3 up=normalize(cross(right,forward));
-  float curl=(1.-g)*.63+.12+.10*sin(seed*19.);
-  float x=local.x*(.11+.89*g);
-  vec3 offset=right*x+forward*local.y+up*(curl*abs(local.x)*.8-.19*local.y*local.y+flutter*local.y*local.y);
-  point=origin+offset*bladeSize*g;
-  norm=normalize(up+right*sign(local.x)*curl*.38+forward*(.18*local.y));
-  vec3 young=mix(vec3(.29,.25,.045),vec3(.46,.23,.12),shade);
+  // The base holds the petiole; each folded half of the blade opens about the midrib.
+  float roll=(shade-.5)*1.25+flutter*local.y;
+  vec3 across=right*cos(roll)+up*sin(roll), top=up*cos(roll)-right*sin(roll);
+  float x=local.x*(.11+.89*g), y=local.y;
+  float crease=(1.-g)*.68+.14+.12*shade, twist=(seed-.5)*.61;
+  float droop=.19+.14*shade-.65*flutter;
+  float arch=crease*(sqrt(x*x+.0004)-.02)+twist*x*y+.072*sin(3.14159*y)-droop*y*y;
+  point=origin+(across*x+forward*y+top*arch)*bladeTraits.x*g;
+  norm=normalize(top-across*(crease*x/sqrt(x*x+.0004)+twist*y)-forward*(twist*x+.226*cos(3.14159*y)-2.*droop*y));
+  vec3 young=mix(vec3(.30,.39,.055),vec3(.52,.22,.077),shade);
   vec3 green=mix(vec3(.029,.136,.026),vec3(.18,.37,.054),shade);
   vec3 amber=mix(vec3(.70,.185,.010),vec3(.90,.36,.030),shade);
   vec3 scarlet=mix(vec3(.57,.022,.005),vec3(.93,.111,.011),shade);
@@ -71,6 +76,8 @@ void leafPose(vec3 local, out vec3 point, out vec3 norm){
   pigment=mix(pigment,amber,smoothstep(.0,.6,ageing));
   pigment=mix(pigment,scarlet,smoothstep(.35,.98,ageing));
   if(after>.5)pigment=mix(pigment,vec3(.072,.038,.014),.82*smoothstep(1.,8.,elapsed));
+  float mature=smoothstep(.18,1.09,a);
+  leafTissue=vec2(mix(.72,.39,mature)*(1.-after*.82),mix(1.,bladeTraits.y,g*(1.-after)));
   leafPigment=pigment*(.74+.26*smoothstep(1.9,4.,budBase.y));
 }
 `;
@@ -79,6 +86,7 @@ export interface TreeTime {
   fieldTime: { value: number };
   fieldWind: { value: number };
   fieldSnow: { value: number };
+  fieldWet: { value: number };
 }
 function instanced(base: T.BufferGeometry, starts: number[], ends: number[], variations: number[], n: number) {
   const g = new T.InstancedBufferGeometry();
@@ -107,12 +115,45 @@ function bind(mat: T.Material, clock: TreeTime, header: string, pose: string, pi
     if (pigment && !depth) {
       s.fragmentShader = s.fragmentShader.replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 leafPigment;',
+        '#include <common>\nvarying vec3 leafPigment; varying vec2 leafTissue; uniform float fieldWet; float transmissionFraction;',
       );
       s.fragmentShader = s.fragmentShader.replace(
         '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb *= leafPigment;',
+        `#include <color_fragment>
+         diffuseColor.rgb *= leafPigment;
+         transmissionFraction=leafTissue.x*(1.-.44*sampledDiffuseColor.r);`,
       );
+      // The light is already attenuated and shadow-tested by Three. Thin tissue
+      // passes some of the light arriving on the far side of the leaf to the eye.
+      s.fragmentShader = s.fragmentShader
+        .replace(
+          '#include <lights_physical_pars_fragment>',
+          `
+        #include <lights_physical_pars_fragment>
+        void lightLeaf(const in IncidentLight light,const in vec3 pos,const in vec3 n,const in vec3 eye,
+                       const in vec3 coatNormal,const in PhysicalMaterial m,inout ReflectedLight result){
+          RE_Direct_Physical(light,pos,n,eye,coatNormal,m,result);
+          float backside=max(0.,-dot(n,light.direction));
+          float forwardScatter=.62+.38*pow(max(0.,dot(-light.direction,eye)),3.);
+          result.directDiffuse+=light.color*m.diffuseColor*RECIPROCAL_PI*vec3(1.05,1.13,.75)
+                               *transmissionFraction*backside*forwardScatter;
+        }
+        #undef RE_Direct
+        #define RE_Direct lightLeaf
+      `,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          roughnessFactor=mix(roughnessFactor,.49,smoothstep(.22,.79,fieldWet)*(.70+.30*leafTissue.x));
+      `,
+        )
+        .replace(
+          '#include <aomap_fragment>',
+          `#include <aomap_fragment>
+          reflectedLight.indirectDiffuse*=leafTissue.y;
+      `,
+        );
     }
   };
   mat.customProgramCacheKey = () => pose + (depth ? 'Depth' : 'Surface');
@@ -122,18 +163,34 @@ export function foliage(leaves: Leaf[], shoots: Shoot[], clock: TreeTime) {
     p: number[] = [],
     e: number[] = [],
     v: number[] = [],
-    sizes: number[] = [];
+    traits: number[] = [];
+  // Shelter from the mature crown is baked once. Sparse young leaves admit more sky.
+  const canopyTop = new Map<string, number>();
+  const cell = (v: number) => Math.floor(v / 0.36);
+  for (const l of leaves) {
+    const key = cell(l.base.x + l.stem.x) + ',' + cell(l.base.z + l.stem.z);
+    canopyTop.set(key, Math.max(canopyTop.get(key) ?? 0, l.base.y + l.stem.y));
+  }
   for (const l of leaves) {
     p.push(...l.base.toArray());
     e.push(...l.stem.toArray());
     v.push(l.seed, l.shade, l.angle, l.lift);
-    sizes.push(l.size * 1.61);
+    const x = cell(l.base.x + l.stem.x),
+      z = cell(l.base.z + l.stem.z),
+      y = l.base.y + l.stem.y;
+    let skylight = 0;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        const above = (canopyTop.get(x + dx + ',' + (z + dz)) ?? y) - y;
+        skylight += Math.exp(-1.8 * Math.max(0, above));
+      }
+    traits.push(l.size * 1.61, 0.42 + (0.58 * skylight) / 9);
   }
   const blade = new T.PlaneGeometry(1, 1, 4, 5);
   // In the macro texture the petiole joins the twig at u=.45, v=.08.
   blade.translate(0.05, 0.42, 0);
   const geometry = instanced(blade, p, e, v, leaves.length);
-  geometry.setAttribute('bladeSize', new T.InstancedBufferAttribute(Float32Array.from(sizes), 1));
+  geometry.setAttribute('bladeTraits', new T.InstancedBufferAttribute(Float32Array.from(traits), 2));
   const map = new T.TextureLoader().load(leafMap);
   map.anisotropy = 8;
   map.colorSpace = T.NoColorSpace;

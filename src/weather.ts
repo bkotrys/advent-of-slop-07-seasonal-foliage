@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { seeded } from './tree';
+import { rainGLSL } from './rain';
 
 const noise = `
 float roofHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -9,9 +10,10 @@ float roofNoise(vec2 p){
 }`;
 
 // Snow builds up only on upward-facing surfaces. Scale and orientation are in world space.
-export function collectSnow(material: T.MeshStandardMaterial, snow: { value: number }) {
+export function collectSnow(material: T.MeshStandardMaterial, snow: { value: number }, wet: { value: number }) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.snowCover = snow;
+    shader.uniforms.surfaceWet = wet;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -24,7 +26,8 @@ export function collectSnow(material: T.MeshStandardMaterial, snow: { value: num
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float snowCover; varying vec3 snowPoint; varying float upward;\n' + noise,
+        '#include <common>\nuniform float snowCover, surfaceWet; varying vec3 snowPoint; varying float upward;\n' +
+          noise,
       )
       .replace(
         '#include <color_fragment>',
@@ -32,7 +35,15 @@ export function collectSnow(material: T.MeshStandardMaterial, snow: { value: num
         vec2 p=snowPoint.xz+snowPoint.y*.46;
         float uneven=.52*roofNoise(p*3.)+.28*roofNoise(p*17.)+.20*roofNoise(p*55.);
         float settledSnow=smoothstep(.64,.88,snowCover*.87+upward*.37-uneven*.54);
+        float moisture=smoothstep(.17,.82,surfaceWet)*(.64+.36*uneven)*(1.-settledSnow);
+        diffuseColor.rgb*=1.-.26*moisture;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.68,.80)*(.86+.14*uneven),settledSnow);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,max(.28,roughnessFactor*.69),moisture);
+        roughnessFactor=mix(roughnessFactor,.88,settledSnow);`,
       );
   };
   material.customProgramCacheKey = () => 'snow accumulation';
@@ -64,7 +75,8 @@ export function weather(scene: T.Scene) {
         z = (rng() - 0.5) * (type === 'flies' ? 6 : 12),
         id = rng();
       for (let j = 0; j < (type === 'rain' ? 2 : 1); j++) {
-        pos.push(x, y, z);
+        if (type === 'rain') pos.push((i % 28) - 14, 0, Math.floor(i / 28) - 11);
+        else pos.push(x, y, z);
         ids.push(id);
         tails.push(j);
       }
@@ -76,8 +88,12 @@ export function weather(scene: T.Scene) {
     const motion =
       type === 'rain'
         ? `
-      vec3 p=downpour(position,4.8+id*2.,wind*.045); p+=vec3(-wind*.007,.12,-wind*.004)*tail;
-      opacity=.32*smoothstep(id,id+.11,rain);
+      vec2 cell=position.xz;
+      float sequence=rainSequence(cell,clock);
+      vec2 landing=impactPoint(cell,floor(sequence)+1.);
+      float h=6.8*(1.-fract(sequence))+.11*tail;
+      vec3 p=vec3(landing.x-wind*.045*h,h-.066,landing.y-wind*.016*h);
+      float seed=rainSeed(cell);opacity=.34*smoothstep(seed,seed+.10,rain);
     `
         : type === 'snow'
           ? `
@@ -97,6 +113,7 @@ export function weather(scene: T.Scene) {
       transparent: true,
       vertexShader:
         shared +
+        (type === 'rain' ? rainGLSL : '') +
         `attribute float tail;void main(){` +
         motion +
         `
@@ -119,7 +136,7 @@ export function weather(scene: T.Scene) {
     mesh.renderOrder = 3;
     scene.add(mesh);
   }
-  particles('rain', 700);
+  particles('rain', 28 * 22);
   particles('snow', 1400);
   particles('flies', 38);
   return uniforms;

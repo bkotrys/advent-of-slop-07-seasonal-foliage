@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { seeded, surface } from './tree';
+import { seeded, surface, groundHeight } from './tree';
+import { rainGLSL } from './rain';
 import basaltUrl from './materials/basalt.webp';
 import mossUrl from './materials/moss.webp';
 import metalUrl from './materials/metal.webp';
@@ -35,8 +36,9 @@ function facade(seed: number) {
   lit.fillRect(0, 0, 384, 768);
   p.fillStyle = ['#283445', '#313846', '#1f3543', '#383d4b', '#273746'][seed % 5]!;
   p.fillRect(0, 0, 384, 768);
-  const cw = 16,
-    ch = 18;
+  // Buildings have different bay widths, blind heights and lit office interiors.
+  const cw = [24, 32, 20, 28][seed % 4]!,
+    ch = [18, 24, 20][seed % 3]!;
   for (let y = 0; y < 768; y += ch) {
     p.fillStyle = 'rgba(7,15,21,.68)';
     p.fillRect(0, y, 384, 3);
@@ -56,6 +58,17 @@ function facade(seed: number) {
         lit.globalAlpha = 0.35 + r() * 0.64;
         lit.fillRect(x + 2, y + 5, w - 2, h - 2);
         lit.globalAlpha = 1;
+        const glass = lit.createLinearGradient(x, y + 5, x, y + ch);
+        glass.addColorStop(0, '#0d1e2970');
+        glass.addColorStop(0.64, '#0b182520');
+        glass.addColorStop(1, '#081323b3');
+        lit.fillStyle = glass;
+        lit.fillRect(x + 2, y + 5, w - 2, h - 2);
+        if (r() > 0.67) {
+          lit.fillStyle = '#1e2c36';
+          lit.fillRect(x + 4, y + h * 0.81, w * 0.64, 1);
+          lit.fillRect(x + w * 0.43, y + h * 0.6, w * 0.19, h * 0.21);
+        }
         lit.fillStyle = '#111d28';
         if (r() > 0.46) lit.fillRect(x + 4 + r() * 4, y + 5, 2, h);
         if (r() > 0.65) lit.fillRect(x + 2, y + 5, w - 2, 2 + r() * 5);
@@ -84,7 +97,7 @@ function facade(seed: number) {
     metalness: 0.25,
   });
 }
-export function makeRoof(scene: T.Scene) {
+export function makeRoof(scene: T.Scene, roots: T.Vector3[][]) {
   const random = seeded(43618),
     batch = new Map<T.Material, T.BufferGeometry[]>(),
     distant = new Set<T.Material>();
@@ -127,6 +140,7 @@ export function makeRoof(scene: T.Scene) {
     bumpMap: basalt,
     bumpScale: 0.035,
     roughness: 0.73,
+    vertexColors: true,
   });
   const mossMat = new T.MeshStandardMaterial({
     color: '#849248',
@@ -134,6 +148,7 @@ export function makeRoof(scene: T.Scene) {
     bumpMap: moss,
     bumpScale: 0.024,
     roughness: 0.98,
+    vertexColors: true,
   });
   const aqua = neon('#72fcf3'),
     amber = neon('#ffb96d'),
@@ -181,7 +196,7 @@ export function makeRoof(scene: T.Scene) {
     );
   }
   bed.computeVertexNormals();
-  add(bed, mossMat, [0, 0.24, 0]);
+  const stones: { x: number; z: number; size: number }[] = [];
   for (let j = 0; j < 9; j++)
     add(
       new T.TorusGeometry(2.322, 0.014, 6, 24, (Math.PI * 2) / 9 - 0.09),
@@ -195,19 +210,63 @@ export function makeRoof(scene: T.Scene) {
       r = 0.51 + random() * 1.64,
       x = Math.cos(a) * r,
       z = Math.sin(a) * r;
-    const g = new T.IcosahedronGeometry(1, 2),
+    const g = new T.IcosahedronGeometry(1, 3),
       p = g.attributes.position!,
       s = 0.06 + random() ** 2 * 0.28;
     for (let k = 0; k < p.count; k++) {
       const x = p.getX(k),
         y = p.getY(k),
         z = p.getZ(k);
-      const irregular = 1 + 0.12 * Math.sin(x * 9 + y * 7 + z * 8 + i);
+      const irregular = 1 + 0.075 * Math.sin(x * 5 + y * 4 + z * 6 + i) + 0.033 * Math.cos(x * 10 - z * 7 + i);
       p.setXYZ(k, x * s * 1.35 * irregular, y * s * 0.7 * irregular, z * s * irregular);
     }
     g.computeVertexNormals();
-    add(g, i % 5 === 0 ? mossMat : rock, [x, 0.24 + 0.3 * (1 - (r / 2.27) ** 1.6), z], 0, random() * 6);
+    const normals = g.attributes.normal!,
+      face = new T.Vector3(),
+      smooth = new T.Vector3();
+    const stoneColors: number[] = [];
+    for (let k = 0; k < p.count; k++) {
+      // Keep chipped planes at the bottom and soften the rain-worn upper faces.
+      face.fromBufferAttribute(normals, k);
+      smooth.set(p.getX(k) / (1.35 * 1.35), p.getY(k) / (0.7 * 0.7), p.getZ(k)).normalize();
+      face.lerp(smooth, 0.5 + 0.36 * Math.max(0, smooth.y)).normalize();
+      normals.setXYZ(k, face.x, face.y, face.z);
+      const exposure = 0.66 + 0.34 * Math.min(1, Math.max(0, (p.getY(k) / s + 0.34) * 1.2));
+      stoneColors.push(exposure, exposure, exposure);
+    }
+    stones.push({ x, z, size: s });
+    g.setAttribute('color', new T.Float32BufferAttribute(stoneColors, 3));
+    add(g, i % 5 === 0 ? mossMat : rock, [x, groundHeight(x, z), z], 0, random() * 6);
   }
+  // Bake soft contact shading into the soil around the actual root paths and stones.
+  // It stays fixed to the mound from every viewing angle.
+  const mossColors: number[] = [];
+  for (let i = 0; i < bp.count; i++) {
+    const x = bp.getX(i),
+      z = bp.getZ(i);
+    let cover = 0.54 * Math.exp(-((x + 0.1) ** 2 + z * z) / 0.26);
+    for (const stone of stones) {
+      const dx = x - stone.x,
+        dz = z - stone.z,
+        radius = stone.size * 1.32;
+      cover = Math.max(cover, 0.68 * Math.exp(-(dx * dx + dz * dz) / (radius * radius)));
+    }
+    for (const root of roots)
+      for (let k = 1; k < root.length; k++) {
+        const a = root[k - 1]!,
+          b = root[k]!,
+          dx = b.x - a.x,
+          dz = b.z - a.z;
+        const along = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+        const distance = (x - a.x - along * dx) ** 2 + (z - a.z - along * dz) ** 2;
+        const width = 0.23 - (0.13 * (k - 1 + along)) / (root.length - 1);
+        cover = Math.max(cover, 0.52 * Math.exp(-distance / (width * width)));
+      }
+    const open = 1 - cover;
+    mossColors.push(open, open * (1 - cover * 0.09), open * (1 - cover * 0.18));
+  }
+  bed.setAttribute('color', new T.Float32BufferAttribute(mossColors, 3));
+  add(bed, mossMat, [0, 0.24, 0]);
   // Small ground-cover tufts break the outline of the basin at close range.
   const grass = new T.MeshStandardMaterial({ color: '#767f3d', roughness: 0.94, side: T.DoubleSide });
   const blades: number[] = [],
@@ -218,7 +277,7 @@ export function makeRoof(scene: T.Scene) {
       r = 0.42 + garden() * 1.78,
       x = Math.cos(a) * r,
       z = Math.sin(a) * r;
-    const y = 0.245 + 0.3 * (1 - (r / 2.27) ** 1.6);
+    const y = groundHeight(x, z) + 0.005;
     for (let j = 0; j < 8; j++) {
       const turn = garden() * 6.283,
         dx = Math.cos(turn),
@@ -341,11 +400,72 @@ export function makeRoof(scene: T.Scene) {
     spire = steel('#596676');
   distant.add(towerMetal);
   distant.add(spire);
+  function officeBlock(
+    m: T.Material,
+    x: number,
+    z: number,
+    w: number,
+    d: number,
+    h: number,
+    base: number,
+    chamfer: boolean,
+  ) {
+    if (!chamfer) {
+      box(m, [x, base + h / 2, z], [w, h, d]);
+      return;
+    }
+    const hw = w / 2,
+      hd = d / 2,
+      cut = Math.min(w, d) * 0.14;
+    const outline = [
+      [-hw + cut, -hd],
+      [hw - cut, -hd],
+      [hw, -hd + cut],
+      [hw, hd - cut],
+      [hw - cut, hd],
+      [-hw + cut, hd],
+      [-hw, hd - cut],
+      [-hw, -hd + cut],
+    ];
+    const vertices: number[] = [],
+      uvs: number[] = [];
+    for (let j = 0; j < outline.length; j++) {
+      const a = outline[j]!,
+        b = outline[(j + 1) % outline.length]!;
+      const span = Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!) / w;
+      vertices.push(
+        a[0]!,
+        0,
+        a[1]!,
+        a[0]!,
+        h,
+        a[1]!,
+        b[0]!,
+        0,
+        b[1]!,
+        b[0]!,
+        0,
+        b[1]!,
+        a[0]!,
+        h,
+        a[1]!,
+        b[0]!,
+        h,
+        b[1]!,
+      );
+      uvs.push(0, 0, 0, 1, span, 0, span, 0, 0, 1, span, 1);
+    }
+    const walls = new T.BufferGeometry();
+    walls.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+    walls.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+    walls.computeVertexNormals();
+    add(walls, m, [x, base, z]);
+  }
   function tower(x: number, z: number, w: number, d: number, h: number, i: number) {
     const m = faces[i % faces.length]!,
       y = -9,
       roof = y + h;
-    box(m, [x, y + h / 2, z], [w, h, d]);
+    officeBlock(m, x, z, w, d, h, y, i % 5 === 2);
     box(towerMetal, [x, roof + 0.07, z], [w * 1.015, 0.14, d * 1.015]);
     if (i % 3 !== 0) {
       const top = 1.0 + random() * 2.5;
@@ -355,6 +475,30 @@ export function makeRoof(scene: T.Scene) {
         const ph = 0.9 + random() * 2.4;
         box(spire, [x, roof + top + ph / 2, z], [0.035, ph, 0.035]);
         box(pink, [x, roof + top + ph, z], [0.065, 0.05, 0.065]);
+      }
+    }
+    if (i % 5 === 0) {
+      const tankHeight = 0.34 + d * 0.12;
+      add(new T.CylinderGeometry(0.26, 0.28, tankHeight, 18), spire, [
+        x + w * 0.32,
+        roof + tankHeight * 0.5 + 0.19,
+        z + d * 0.33,
+      ]);
+      for (const dy of [0.23, 0.23 + tankHeight * 0.77])
+        add(
+          new T.TorusGeometry(0.274, 0.014, 5, 18),
+          towerMetal,
+          [x + w * 0.32, roof + dy, z + d * 0.33],
+          Math.PI / 2,
+        );
+    }
+    if (i % 6 === 2 || i % 6 === 4) {
+      for (let k = 0; k < 3; k++) {
+        const by = roof - 0.65 - k * 0.73;
+        box(towerMetal, [x - w * 0.2, by, z + d * 0.53], [w * 0.43, 0.055, d * 0.16]);
+        box(spire, [x - w * 0.2, by + 0.14, z + d * 0.6], [w * 0.42, 0.019, 0.02]);
+        for (const side of [-1, 1])
+          box(spire, [x - w * 0.2 + side * w * 0.2, by + 0.07, z + d * 0.6], [0.018, 0.14, 0.018]);
       }
     }
     if (i % 3 === 1) {
@@ -498,19 +642,35 @@ export function makeRoof(scene: T.Scene) {
   wm.depthWrite = false;
   wm.uniforms.wet = { value: 0.5 };
   wm.uniforms.tick = { value: 0 };
+  wm.uniforms.rain = { value: 0 };
   wm.vertexShader =
     'varying vec2 roofUV;\n' +
-    wm.vertexShader.replace('vUv = textureMatrix', 'roofUV = position.xy; vUv = textureMatrix');
+    wm.vertexShader.replace(
+      'vUv = textureMatrix',
+      'roofUV = (modelMatrix*vec4(position,1.)).xz; vUv = textureMatrix',
+    );
   wm.fragmentShader =
-    'varying vec2 roofUV;uniform float wet;uniform float tick;\n' +
+    'varying vec2 roofUV;uniform float wet,tick,rain;\n' +
+    rainGLSL +
     wm.fragmentShader
       .replace(
         'vec4 base = texture2DProj( tDiffuse, vUv );',
         `
    float pool=sin(roofUV.x*2.17+.7*cos(roofUV.y*3.5))+sin(roofUV.y*3.9-roofUV.x*.7)+.28*sin(roofUV.x*16.+roofUV.y*8.);
-   float alpha=smoothstep(1.6-2.3*wet,2.1-2.3*wet,pool)*wet*.44;
+   vec3 sight=normalize(cameraPosition-vec3(roofUV.x,-.066,roofUV.y));
+   float grazing=pow(1.-abs(sight.y),3.);
+   float alpha=smoothstep(1.6-2.3*wet,2.1-2.3*wet,pool)*wet*(.29+.52*grazing);
    if(alpha<.015)discard;
-   vec4 coord=vUv;coord.x+=sin(roofUV.y*101.+tick*1.4)*.00038*coord.w;
+   vec2 cell=floor(roofUV/rainCellSize);float sequence=rainSequence(cell,tick);
+   float age=fract(sequence),seed=rainSeed(cell);
+   vec2 delta=roofUV-impactPoint(cell,floor(sequence));
+   float radius=length(delta),front=radius-.235*age;
+   float ring=sin(front*215.)*exp(-front*front/.00032)*(1.-smoothstep(.27,.68,age));
+   float coverage=smoothstep(seed,seed+.10,rain)*smoothstep(.002,.045,age);
+   float pixelSize=max(fwidth(radius),.0001);
+   vec2 slope=delta/max(.002,radius)*ring*coverage*(1.-smoothstep(.007,.028,pixelSize));
+   vec3 tilt=mat3(viewMatrix)*vec3(slope.x,0.,slope.y);
+   vec4 coord=vUv;coord.xy+=tilt.xy*.024*coord.w;
    vec4 base=texture2DProj(tDiffuse,coord);`,
       )
       .replace('blendOverlay( base.rgb, color ), 1.0', 'blendOverlay( base.rgb, color ), alpha');

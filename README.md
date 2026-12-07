@@ -2,13 +2,13 @@
 
 A Japanese maple grows on a rooftop above a fictional Tokyo. Orbit the tree to see its buds open, shoots extend, leaves change pigment and fall, and snow gather on the branches and deck. [Visit the rooftop](https://bkotrys.github.io/advent-of-slop-07-seasonal-foliage/).
 
-The simulation starts on the current Tokyo month and day in 2097. A year takes about two minutes. Drag or use the arrow keys to orbit, pinch or scroll to zoom, and press Home with the scene focused to reset. The season buttons advance the same clock. Pause holds the tree at its current stage. View controls include weather motion, ambient sound and full screen. Reduced-motion preferences pause the clock and wind on arrival.
+The simulation opens in spring, on 16 April 2097, as the maple buds open. A year takes about two minutes at the default 1× speed. Choose 1.5× or 2× in View controls to advance the seasons faster. Wind and rainfall move in real time. Drag or use the arrow keys to orbit, pinch or scroll to zoom, and press Home with the scene focused to reset. The season buttons advance the same clock. Pause holds the tree at its current stage. View controls include weather motion, ambient sound and full screen. Reduced-motion preferences pause the clock and wind on arrival.
 
 ## How it was made
 
-Codex used GPT-6.2-Astra, TypeScript, Three.js and Vite. Seeded geometry defines the trunk, roots, individual branches and city. Each instanced leaf shares an attachment point with a growing shoot. Its shader calculates unfolding, pigment, wind, abscission, descent and the final resting position. The weather model drives precipitation, puddle reflections and the depth and coverage of snow. The scene requires WebGL 2.
+Codex used GPT-6.2-Astra, TypeScript, Three.js and Vite. Seeded geometry defines the trunk, roots, individual branches and city. Each instanced leaf shares an attachment point with a growing shoot. Its shader calculates unfolding, pigment, wind, abscission, descent and the final resting position. The weather model drives precipitation, puddle reflections and the depth and coverage of snow. Each rain streak shares its impact point with a ripple in pooled water. Leaf shading accounts for canopy shelter, backlighting and wetness, and the soil carries contact shading from the roots and rocks. The scene requires WebGL 2.
 
-The local Codex text usage record from Day 7 setup through the 3D browser testing checkpoint totaled 19,626,055 tokens, including 19,312,896 cached input tokens and 99,928 output tokens. Image-generation usage is separate.
+The local Codex text usage record from Day 7 setup through browser testing of the spring opening and clock speeds totaled 26,022,320 tokens, including 25,628,160 cached input tokens and 121,995 output tokens. Image-generation usage is separate.
 
 ## Sources
 

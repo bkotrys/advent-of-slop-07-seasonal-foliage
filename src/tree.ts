@@ -40,6 +40,7 @@ export function buildTree() {
     uv: number[] = [],
     idx: number[] = [],
     colors: number[] = [];
+  const roots: T.Vector3[][] = [];
   const shoots: Shoot[] = [],
     leaves: Leaf[] = [];
   function tube(pts: T.Vector3[], startR: number, endR: number, div: number, sides: number, root = false) {
@@ -92,20 +93,22 @@ export function buildTree() {
       len = 0.9 + rng() * 0.88,
       x = Math.cos(a),
       z = Math.sin(a);
-    tube(
-      [
-        v(-0.07, 0.69, 0.015),
-        v(x * 0.26, 0.46, z * 0.28),
-        v(x * 0.56, 0.39, z * 0.47),
-        v(x * len * 0.82, 0.34, z * len * 0.8),
-        v(x * len, 0.24, z * len),
-      ],
-      0.2 + rng() * 0.09,
-      0.012,
-      12,
-      10,
-      true,
-    );
+    // Buttress roots emerge above the moss, turn across the slope and taper into it.
+    const turn = Math.sin(i * 2.17) * 0.27;
+    const rootPoint = (distance: number, offset: number, clearance: number) => {
+      const px = x * distance - z * offset,
+        pz = z * distance + x * offset;
+      return v(px, groundHeight(px, pz) + clearance, pz);
+    };
+    const path = [
+      v(-0.12, 0.78, 0.05),
+      rootPoint(0.28, turn * 0.3, 0.13),
+      rootPoint(len * 0.46, turn, 0.055),
+      rootPoint(len * 0.78, turn * 0.52, 0.012),
+      rootPoint(len, -turn * 0.21, -0.026),
+    ];
+    tube(path, 0.18 + rng() * 0.09, 0.009, 14, 12, true);
+    roots.push(path);
   }
   function tuft(base: T.Vector3, d: T.Vector3) {
     const rootAngle = Math.atan2(d.z, d.x),
@@ -224,5 +227,5 @@ export function buildTree() {
     });
   const wood = new T.Mesh(geo, material);
   wood.castShadow = wood.receiveShadow = true;
-  return { wood, leaves, shoots };
+  return { wood, leaves, shoots, roots };
 }

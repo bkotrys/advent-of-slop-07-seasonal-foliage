@@ -6,27 +6,17 @@ export function smooth(lo: number, hi: number, value: number) {
   return t * t * (3 - 2 * t);
 }
 const days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-export function tokyoPhase(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    month: 'numeric',
-    day: 'numeric',
-    timeZone: 'Asia/Tokyo',
-  }).formatToParts(now);
-  const m = Number(parts.find((p) => p.type === 'month')!.value) - 1,
-    d = Number(parts.find((p) => p.type === 'day')!.value);
-  return wrap((m + (d - 1) / days[m]! - 2) / 3 - 0.5);
-}
 const dateFormat = new Intl.DateTimeFormat('en-GB', {
   day: '2-digit',
   month: 'short',
   year: 'numeric',
   timeZone: 'UTC',
 });
-export const calendarYear = (p: number) => Math.floor((p * 3 + 3.5 + 1e-9) / 12);
-export function fieldDate(p: number, initialYear = 0) {
+const calendarYear = (p: number) => Math.floor((p * 3 + 3.5 + 1e-9) / 12);
+export function fieldDate(p: number) {
   const m = ((wrap(p) + 0.5) * 3 + 2 + 1e-9) % 12;
   const day = 1 + Math.floor((m % 1) * days[Math.floor(m)]! + 1e-8);
-  return dateFormat.format(new Date(Date.UTC(2097 + calendarYear(p) - initialYear, Math.floor(m), day)));
+  return dateFormat.format(new Date(Date.UTC(2097 + calendarYear(p), Math.floor(m), day)));
 }
 export const seasonAt = (p: number) => Math.round(wrap(p)) % 4;
 export function climate(p: number) {

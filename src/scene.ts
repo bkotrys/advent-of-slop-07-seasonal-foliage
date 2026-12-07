@@ -57,18 +57,19 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   scene.environmentIntensity = 0.24;
   env.dispose();
   pmrem.dispose();
-  const roof = makeRoof(scene),
-    tree = buildTree();
+  const tree = buildTree(),
+    roof = makeRoof(scene, tree.roots);
   const clock = {
     fieldYear: { value: initial },
     fieldTime: { value: 0 },
     fieldWind: { value: 1 },
     fieldSnow: { value: 0 },
+    fieldWet: { value: 0.42 },
   };
   const plant = foliage(tree.leaves, tree.shoots, clock);
   scene.add(tree.wood, plant);
   [tree.wood.material, roof.floorMat, roof.mossMat, roof.rock, roof.iron].forEach((m) =>
-    collectSnow(m, clock.fieldSnow),
+    collectSnow(m, clock.fieldSnow, clock.fieldWet),
   );
   const air = weather(scene);
   const hemi = new T.HemisphereLight('#c5dafa', '#565b6d', 1.19);
@@ -212,6 +213,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
       clock.fieldTime.value = seconds;
       clock.fieldWind.value = motion ? c.wind : 0;
       clock.fieldSnow.value = groundSnow;
+      clock.fieldWet.value = wet;
       air.clock.value = seconds;
       air.wind.value = c.wind;
       air.rain.value = motion ? rain : 0;
@@ -219,6 +221,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
       air.summer.value = motion ? c.flies : 0;
       roof.wm.uniforms.wet!.value = wet;
       roof.wm.uniforms.tick!.value = seconds;
+      roof.wm.uniforms.rain!.value = motion ? rain : 0;
       roof.floorMat.roughness = 0.77 - 0.37 * wet;
       sky.uniforms.winter!.value = 1 - smooth(-2, 15, c.temperature);
       key.color.copy(warm).lerp(cold, sky.uniforms.winter!.value);

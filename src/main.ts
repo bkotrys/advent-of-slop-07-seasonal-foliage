@@ -3,7 +3,7 @@ import { createWorld } from './scene';
 import { Ambience } from './ambience';
 import { drawIcon } from './icons';
 import { seasons } from './seasons';
-import { tokyoPhase, fieldDate, calendarYear, seasonAt, climate, clamp } from './year';
+import { fieldDate, seasonAt, climate, clamp } from './year';
 
 function el<E extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as E;
@@ -11,13 +11,19 @@ function el<E extends HTMLElement = HTMLElement>(id: string) {
 const canvas = el<HTMLCanvasElement>('world'),
   load = el('loading'),
   cycle = el<HTMLButtonElement>('cycle');
+const speed = el<HTMLSelectElement>('speed');
+speed.value = '1';
+let cycleRate = 1;
+speed.addEventListener('change', () => {
+  cycleRate = Number(speed.value);
+});
 const reduce = matchMedia('(prefers-reduced-motion: reduce)'),
   sound = new Ambience();
-let year = tokyoPhase(),
+// Phase zero is spring bud break, the starting point for every visit.
+let year = 0,
   playing = !reduce.matches,
   wind = !reduce.matches,
   visibleSeason = -1;
-const initialYear = calendarYear(year);
 let skip: { from: number; to: number; duration: number; elapsed: number } | undefined;
 let lastTime = 0,
   lastPanel = -1,
@@ -140,7 +146,7 @@ function run() {
         skip = undefined;
         transport();
       }
-    } else if (playing) year += dt / 29;
+    } else if (playing) year += (dt * cycleRate) / 29;
     const view = world.draw(year, dt, wind);
     showSeason();
     if (now - lastPanel > 160 || lastPanel < 0) {
@@ -156,8 +162,7 @@ function run() {
               : c.mist > 0.52
                 ? 'Mist'
                 : 'Clear';
-      el('readings').textContent =
-        fieldDate(year, initialYear) + ' · ' + c.temperature.toFixed(1) + ' °C · ' + sky;
+      el('readings').textContent = fieldDate(year) + ' · ' + c.temperature.toFixed(1) + ' °C · ' + sky;
       el('meteo').textContent =
         c.wind.toFixed(1) +
         ' m/s wind · ' +
@@ -193,7 +198,7 @@ function run() {
   // Draw once even in an initially hidden tab. Resume the clock when the tab is visible.
   world.draw(year, 0, wind);
   showSeason();
-  el('readings').textContent = fieldDate(year, initialYear);
+  el('readings').textContent = fieldDate(year);
   start();
 }
 requestAnimationFrame(() => {
