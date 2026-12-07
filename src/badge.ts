@@ -1,82 +1,13 @@
 const site = 'https://advent-of-slop.quesma.com';
 
 const css = `
-  nav {
-    position: fixed;
-    top: 0;
-    right: 0;
-    z-index: 2147483647;
-    display: flex;
-    max-width: 100vw;
-    white-space: nowrap;
-    background: #0f3b2d;
-    font: 700 0.8125rem/1.2 system-ui, sans-serif;
-  }
-  a,
-  button {
-    flex: none;
-  }
-  a {
-    padding: 0.35rem 0.6rem;
-    color: #f6ecd6;
-    text-decoration: none;
-  }
-  a:hover {
-    text-decoration: underline;
-  }
-  .site {
-    font-weight: 400;
-  }
-  .day {
-    background: #b8232f;
-  }
-  /* Always one row: where the window is too narrow for it, the name is cut short. */
-  .name {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    color: #e2ab2f;
-    text-overflow: ellipsis;
-  }
-  button {
-    border: 0;
-    padding: 0.35rem 0.6rem;
-    background: none;
-    color: #e2ab2f;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  button:hover {
-    text-decoration: underline;
-  }
-  .share {
-    background: #e2ab2f;
-    color: #1c1a17;
-  }
-  .menu {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    display: flex;
-    flex-direction: column;
-    background: #0f3b2d;
-  }
-  .menu[hidden] {
-    display: none;
-  }
-  .menu a,
-  .menu button {
-    display: flex;
-    align-items: center;
-    gap: 0.5em;
-    padding: 0.4rem 0.75rem;
-  }
-  svg {
-    width: 1em;
-    height: 1em;
-    fill: currentColor;
-  }
+  :host{display:block;min-width:0}nav{position:relative;display:flex;gap:7px;align-items:center;white-space:nowrap;font:500 11px/1.3 'IBM Plex Mono',monospace}
+  a,button{color:#c2d2d2;text-decoration:none}a:hover,button:hover{color:#d1fa9a;text-decoration:underline}
+  button{border:0;background:none;font:inherit;cursor:pointer;padding:4px 0}.day{color:#c5fa79;background:#1d2a22;border:1px solid #465a42;padding:2px 4px}
+  .day::before{content:'Day '}.name{color:#c6d3d5}.share{border-left:1px solid #39505b;padding:5px 0 5px 8px}
+  .menu{position:absolute;z-index:10;top:calc(100% + 5px);right:0;display:grid;min-width:120px;background:#14212b;border:1px solid #526572;padding:4px}
+  .menu a,.menu button{display:flex;align-items:center;gap:6px;padding:7px;text-align:left}.menu[hidden]{display:none}svg{width:13px;height:13px;fill:currentColor}
+  :focus-visible{outline:2px solid #c5fa79;outline-offset:2px}@media(max-width:1000px){.name{display:none}}@media(max-width:680px){nav{font-size:9px;gap:4px}.share{padding-left:5px}}
 `;
 
 // Where the page can be shared. `icon` is the path of the network's mark, in a 24 by 24 box.
